@@ -24,7 +24,7 @@ def _same_power_source(profile: ProfileUnits) -> PowerProfileUnits:
     return {"ac": profile, "dc": profile}
 
 
-# AMD DPTCi profile values. The 25W, 28W, and 30W device classes use the
+# AMD DPTCi profile values. The 25W through 54W device classes use the
 # same sustained profile limits; their different custom limits come from the
 # kernel firmware-attributes interface.
 DPTC_15W = _same_power_source(_profiles(5, 10, 15))
@@ -79,15 +79,18 @@ BOARD_PROFILE_DATA: dict[str, PowerProfileUnits] = {
     "AOKZOE A2 Pro": DPTC_HANDHELD,
     # OneXPlayer
     "ONEXPLAYER F1 EVA-02": DPTC_HANDHELD,
+    "ONEXPLAYER F1L": DPTC_HANDHELD,
     "ONEXPLAYER F1Pro": DPTC_HANDHELD,
     "ONEXPLAYER 2": DPTC_HANDHELD,
     "ONEXPLAYER X1 A": DPTC_HANDHELD,
+    "ONEXPLAYER X1 mini": DPTC_HANDHELD,
     "ONEXPLAYER X1z": DPTC_HANDHELD,
     "ONEXPLAYER X1Pro": DPTC_HANDHELD,
     "ONEXPLAYER X2Mini PRO": DPTC_AI_MAX,
     "ONEXPLAYER G1 A": DPTC_HANDHELD,
     "ONEXPLAYER APEX": DPTC_AI_MAX,
     # AYANEO
+    "AB09": DPTC_AI_MAX,  # NEXT 2
     "AIR Plus": DPTC_18W,
     "AIR Pro": DPTC_18W,
     "AIR 1S": DPTC_HANDHELD,
@@ -130,6 +133,7 @@ PRODUCT_PROFILE_DATA: dict[str, PowerProfileUnits] = {
     "G1628-04-L": DPTC_HANDHELD,
     "G1628-04": DPTC_HANDHELD,
     # Other kernel product-name quirks
+    "KONKR FIT": DPTC_HANDHELD,
     "Loki Max": DPTC_HANDHELD,
     "Zeenix Pro": DPTC_HANDHELD,
     "SuiPlay0X1": DPTC_HANDHELD,
