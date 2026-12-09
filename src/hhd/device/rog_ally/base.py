@@ -18,7 +18,12 @@ from hhd.controller.physical.hidraw import GenericGamepadHidraw, enumerate_uniqu
 from hhd.controller.physical.imu import CombinedImu, HrtimerTrigger
 from hhd.plugins import Config, Context, Emitter, get_limits, get_outputs
 
-from .const import config_rgb, FEATURE_KBD_DRIVER
+from .const import (
+    FEATURE_KBD_DRIVER,
+    config_rgb,
+    xbox_led_breathe,
+    xbox_led_brightness,
+)
 from .hid import RgbCallback, switch_mode
 
 SELECT_TIMEOUT = 1
@@ -124,27 +129,55 @@ ALLY_X_AXIS_MAP: dict[int, AbsAxis] = to_map(
 
 
 class AllyHidraw(GenericGamepadHidraw):
-    def __init__(self, *args, kconf={}, rgb_boot, rgb_charging, **kwargs) -> None:
+    def __init__(
+        self,
+        *args,
+        kconf={},
+        rgb_boot,
+        rgb_charging,
+        xbox_led: tuple[str, int] | None = None,
+        **kwargs,
+    ) -> None:
         super().__init__(*args, **kwargs)
         self.kconf = kconf
         self.mouse_mode = False
         self.rgb_boot = rgb_boot
         self.rgb_charging = rgb_charging
+        self.xbox_led = xbox_led
         self.late_init = None
 
     def open(self) -> Sequence[int]:
         self.queue: list[tuple[Event, float]] = []
         a = super().open()
-        if self.dev:
+        if self.dev and not self.xbox_led:
             # Setup leds so they dont interfere after this
             self.dev.write(config_rgb(self.rgb_boot, self.rgb_charging))
         self.initialize()
         return a
 
+    def apply_xbox_led(self):
+        if not self.dev or not self.xbox_led:
+            return
+        mode, level = self.xbox_led
+        enabled = mode != "disabled"
+        try:
+            self.dev.send_feature_report(
+                config_rgb(self.rgb_boot, self.rgb_charging, xbox_led=enabled)
+            )
+            if enabled:
+                self.dev.send_feature_report(
+                    xbox_led_breathe(mode == "breathe")
+                )
+            self.dev.write(xbox_led_brightness(level if enabled else 0))
+        except Exception as e:
+            logger.error(f"Error applying Xbox button LED: {e}")
+
     def initialize(self):
         if self.dev:
             logger.info(f"Switching Ally Controller to gamepad mode.")
             switch_mode(self.dev, "default", self.kconf, first=True)
+            if self.xbox_led:
+                self.apply_xbox_led()
             self.late_init = time.perf_counter()
 
         self.mouse_mode = False
@@ -183,6 +216,8 @@ class AllyHidraw(GenericGamepadHidraw):
             self.late_init = None
             if not self.mouse_mode:
                 switch_mode(self.dev, "default", self.kconf, first=True)
+            if self.xbox_led:
+                self.apply_xbox_led()
 
         # Read new events
         while can_read(self.fd):
@@ -399,6 +434,13 @@ def controller_loop(
 
     # Vendor
     kconf = get_limits(conf["limits"], defaults=LIMIT_DEFAULTS(ally_x))
+    xbox_led = None
+    if x20 and "xbox_led" in conf:
+        xconf = conf["xbox_led"]
+        xmode = xconf["mode"].to(str)
+        br_map = {"low": 1, "medium": 2, "high": 3}
+        xbr = xconf[xmode].get("brightness", "high") if xmode in xconf else "high"
+        xbox_led = (xmode, br_map.get(xbr, 3))
     d_vend = AllyHidraw(
         vid=[ASUS_VID],
         pid=[ALLY_PID, ALLY_X_PID],
@@ -407,6 +449,7 @@ def controller_loop(
         required=True,
         rgb_boot=conf.get("rgb_boot", False),
         rgb_charging=conf.get("rgb_charging", False),
+        xbox_led=xbox_led,
         callback=RgbCallback(),
         kconf=kconf,
     )

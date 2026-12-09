@@ -58,6 +58,8 @@ class RogAllyControllersPlugin(HHDPlugin):
         
         if not self.xbox:
             del base["controllers"]["rog_ally"]["children"]["swap_xbox"]
+        if not self.x20:
+            del base["controllers"]["rog_ally"]["children"]["xbox_led"]
 
         return base
 
