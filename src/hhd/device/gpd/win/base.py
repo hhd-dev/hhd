@@ -1,5 +1,4 @@
 import logging
-import re
 import select
 import time
 from threading import Event as TEvent
@@ -258,13 +257,12 @@ def controller_loop(
         hide=True,
     )
 
-    # "PNP0C50:00 0911:5288 Touchpad" on Win Max 2 2023
-    # "PNP0C50:00 093A:0255 Touchpad" on Win Mini
+    # Newer kernels give the Win Mini's mouse and touchpad nodes the same name.
+    # Only the touchpad reports absolute coordinates.
     d_touch = GenericGamepadEvdev(
         vid=[TOUCHPAD_VID, TOUCHPAD_VID_2],
         pid=[TOUCHPAD_PID, TOUCHPAD_PID_2],
-        name=[re.compile(".+Touchpad")],
-        capabilities={EC("EV_KEY"): [EC("BTN_MOUSE")]},
+        capabilities={EC("EV_KEY"): [EC("BTN_MOUSE")], EC("EV_ABS"): [EC("ABS_X")]},
         btn_map=GPD_TOUCHPAD_BUTTON_MAP,
         axis_map=GPD_TOUCHPAD_AXIS_MAP,
         aspect_ratio=1.333,
