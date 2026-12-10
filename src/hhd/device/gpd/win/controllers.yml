@@ -29,6 +29,14 @@ children:
       combos: Menu is single-press QAM, double HHD, hold
       Xbox. L4/R4 are single-press QAM, hold HHD (legacy). 
 
+  reverse_home_mode:
+    type: bool
+    tags: [ non-essential ]
+    title: Reverse Home / Mode Buttons
+    hint: >-
+      Use MODE as the Home button and MENU as the Share button.
+    default: True
+
   main_chords:
     type: multiple
     tags: [ non-essential ]

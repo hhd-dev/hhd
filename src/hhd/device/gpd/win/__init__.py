@@ -72,6 +72,14 @@ GPD_CONFS = {
         "mapping": GPD_WIN_MAX_2_2023_MAPPINGS,
         "wincontrols": "v1",
     },
+    "G1638-01": {
+        "name": "GPD Win Max 3",
+        "hrtimer": True,
+        "touchpad": True,
+        "manage_l4r4": False,
+        "extra_buttons": "none",
+        "mode_hid": True,
+    },
 }
 
 
@@ -126,6 +134,8 @@ class GpdWinControllersPlugin(HHDPlugin):
             )
         else:
             del base["controllers"]["gpd_win"]["children"]["l4r4"]
+        if not self.dconf.get("mode_hid", False):
+            del base["controllers"]["gpd_win"]["children"]["reverse_home_mode"]
         base["controllers"]["gpd_win"]["children"]["main_chords"]["default"] = (
             self.dconf.get("chord", "disabled")
         )

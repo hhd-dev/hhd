@@ -1,17 +1,22 @@
 import unittest
-from unittest.mock import patch
+from contextlib import ExitStack
+from threading import Event
+from unittest.mock import Mock, patch
 
 import evdev
 
 from hhd.controller import Multiplexer
 from hhd.controller.physical.evdev import B
+from hhd.controller.physical.hidraw import GenericGamepadHidraw
 from hhd.device.gpd.win import (
     GPD_CONFS,
     GpdWinControllersPlugin,
     GpdWinControlsPlugin,
+    base,
 )
 from hhd.device.gpd.win.base import BackbuttonsEvdev, DIRECT_BUTTONS
 from hhd.device.gpd.win.const import GPD_WIN_5_BTN_MAPPINGS
+from hhd.plugins import Config
 
 
 class RecordingEmitter:
@@ -92,6 +97,86 @@ class GpdWinButtonTest(unittest.TestCase):
 
         self.assertIn("l4r4", children)
         self.assertEqual(children["l4r4"]["default"], "menu")
+        self.assertNotIn("reverse_home_mode", children)
+
+    def test_win_max_3_settings(self):
+        dconf = GPD_CONFS["G1638-01"]
+        children = GpdWinControllersPlugin(
+            "G1638-01", dconf
+        ).settings()["controllers"]["gpd_win"]["children"]
+
+        self.assertNotIn("l4r4", children)
+        self.assertTrue(children["reverse_home_mode"]["default"])
+        self.assertNotIn("wincontrols", dconf)
+        self.assertNotIn(
+            "paddles_as", children["controller_mode"]["modes"]["uinput"]["children"]
+        )
+
+    def test_win_max_3_mode_and_home_mapping(self):
+        for reverse, home, mode in (
+            (None, "share", "mode"),
+            (True, "share", "mode"),
+            (False, "mode", "share"),
+        ):
+            with self.subTest(reverse=reverse), ExitStack() as stack:
+                conf = Config(
+                    {
+                        "controller_mode": {"mode": "uinput"},
+                        "imu": False,
+                        "imu_hz": 400,
+                        "imu_axis": {"mode": "default"},
+                        "touchpad": {"mode": "emulation", "emulation": {}},
+                        "nintendo_mode": False,
+                    }
+                )
+                if reverse is not None:
+                    conf["reverse_home_mode"] = reverse
+                stop = Event()
+                stop.set()
+                inputs = stack.enter_context(patch.object(base, "GenericGamepadEvdev"))
+                vendor = stack.enter_context(patch.object(base, "GenericGamepadHidraw"))
+                backbuttons = stack.enter_context(
+                    patch.object(base, "BackbuttonsEvdev")
+                )
+                for constructor in (inputs, vendor):
+                    constructor.return_value.open.return_value = []
+                stack.enter_context(patch.object(base, "HrtimerTrigger"))
+                stack.enter_context(patch.object(base, "UInputDevice"))
+                stack.enter_context(
+                    patch.object(
+                        base,
+                        "get_outputs",
+                        return_value=([], [], {"uses_motion": False, "uses_touch": False}),
+                    )
+                )
+                mux = stack.enter_context(patch.object(base, "Multiplexer"))
+
+                base.controller_loop(conf, stop, Event(), GPD_CONFS["G1638-01"], Mock())
+
+                self.assertEqual(
+                    inputs.call_args_list[0].kwargs["btn_map"][B("BTN_MODE")], home
+                )
+                self.assertTrue(mux.call_args.kwargs["share_to_qam"])
+                backbuttons.return_value.open.assert_not_called()
+                vendor.return_value.open.assert_called_once()
+
+                device = GenericGamepadHidraw(**vendor.call_args.kwargs)
+                device.fd = 1
+                device.dev = Mock()
+                device.prev_btn = {}
+                header = bytes.fromhex("01b4010000000215")
+                device.dev.read.side_effect = [
+                    (header + b"\x60").ljust(64, b"\x00"),
+                    (header + b"\x00").ljust(32, b"\x00"),
+                ]
+                self.assertEqual(
+                    device.produce([1]),
+                    [{"type": "button", "code": mode, "value": True}],
+                )
+                self.assertEqual(
+                    device.produce([1]),
+                    [{"type": "button", "code": mode, "value": False}],
+                )
 
     def test_win5_bypasses_l4r4_fixes(self):
         dconf = GPD_CONFS["G1618-05"]

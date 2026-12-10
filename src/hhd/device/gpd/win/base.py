@@ -10,8 +10,8 @@ from hhd.controller import DEBUG_MODE, Event, Multiplexer, can_read
 from hhd.controller.base import Event
 from hhd.controller.lib.hide import unhide_all
 from hhd.controller.physical.evdev import B as EC
-from hhd.controller.physical.evdev import GenericGamepadEvdev
-from hhd.controller.physical.hidraw import GenericGamepadHidraw
+from hhd.controller.physical.evdev import GenericGamepadEvdev, XBOX_BUTTON_MAP
+from hhd.controller.physical.hidraw import BM, GenericGamepadHidraw
 from hhd.controller.physical.imu import CombinedImu, HrtimerTrigger
 from hhd.controller.virtual.uinput import UInputDevice
 from hhd.plugins import Config, Context, Emitter, get_gyro_state, get_outputs
@@ -248,6 +248,8 @@ def controller_loop(
     d_timer = HrtimerTrigger(conf["imu_hz"].to(int), [HrtimerTrigger.IMU_NAMES])
 
     # Inputs
+    mode_hid = dconf.get("mode_hid", False)
+    reverse_home_mode = mode_hid and conf.get("reverse_home_mode", True)
     d_xinput = GenericGamepadEvdev(
         vid=[GAMEPAD_VID],
         pid=[GAMEPAD_PID],
@@ -255,7 +257,28 @@ def controller_loop(
         capabilities={EC("EV_KEY"): [EC("BTN_A")]},
         required=True,
         hide=True,
+        btn_map={
+            **XBOX_BUTTON_MAP,
+            EC("BTN_MODE"): "share" if reverse_home_mode else "mode",
+        },
     )
+
+    # Win Max 3: MODE is reported on the vendor HID interface.
+    d_mode = None
+    if mode_hid:
+        d_mode = GenericGamepadHidraw(
+            vid=[0x2F24],
+            pid=[0x0137],
+            usage_page=[0xFF00],
+            usage=[0x0001],
+            interface=0,
+            report_size=64,
+            report_id_offset=7,
+            # Report 0x15, byte 8: 0x00 released, 0x60 pressed.
+            btn_map={
+                0x15: {"mode" if reverse_home_mode else "share": BM((8 << 3) + 1)}
+            },
+        )
 
     # Newer kernels give the Win Mini's mouse and touchpad nodes the same name.
     # Only the touchpad reports absolute coordinates.
@@ -281,7 +304,7 @@ def controller_loop(
     grab_at = dconf.get("grab_at", True)
     d_kbd_2 = None
     dedicated_hhd_button = dconf.get("dedicated_hhd_button", False)
-    share_to_qam = dedicated_hhd_button
+    share_to_qam = dedicated_hhd_button or mode_hid
     btn_map = dconf.get("btn_mapping", None)
     if btn_map:
         d_kbd_2 = GenericGamepadEvdev(
@@ -317,7 +340,7 @@ def controller_loop(
                 qam_hold = "hhd"
     else:
         qam_button = None
-        l4r4_enabled = True
+        l4r4_enabled = not mode_hid
         qam_hold = "hhd"
 
     keyboard_is = "steam_qam" if dedicated_hhd_button else "keyboard"
@@ -402,6 +425,8 @@ def controller_loop(
         else:
             kbd_fds = []
         prepare(d_xinput)
+        if d_mode:
+            prepare(d_mode)
         if motion:
             start_imu = True
             try:
