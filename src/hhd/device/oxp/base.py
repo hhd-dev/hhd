@@ -227,14 +227,27 @@ class OxpAtKbd(GenericGamepadEvdev):
         )
         self.state = {}
         self.queued = []
+        self.volume_queue = []
 
     def produce(self, fds):
-        evs = list(super().produce(fds))
+        evs = self.volume_queue + list(super().produce(fds))
+        self.volume_queue = []
+        volume_seen = set()
         curr = time.perf_counter()
         skip = []
 
         for i, ev in enumerate(evs):
             if ev["type"] == "button" and ev["code"] in (
+                "key_volumeup",
+                "key_volumedown",
+            ):
+                # Force-released keys can press and release in the same read.
+                # Deliver only one transition per key per loop.
+                if ev["code"] in volume_seen:
+                    self.volume_queue.append(ev)
+                    skip.append(i)
+                volume_seen.add(ev["code"])
+            elif ev["type"] == "button" and ev["code"] in (
                 "mode",
                 "keyboard",
             ):
@@ -568,12 +581,9 @@ def turbo_loop(
 
             for d in devs:
                 d_id = id(d)
-                if d_id in to_run or d_id in d_vend_id:
+                # Poll keyboards once per loop to deliver delayed releases.
+                if d_id in to_run or d_id in d_vend_id or d in d_kbds:
                     evs.extend(d.produce(r))
-
-            # Read delayed events
-            for d in d_kbds:
-                evs.extend(d.produce([]))
 
             evs = multiplexer.process(evs)
             if evs:
@@ -830,12 +840,9 @@ def controller_loop(
 
             for d in devs:
                 d_id = id(d)
-                if d_id in to_run or d_id in d_vend_id:
+                # Poll keyboards once per loop to deliver delayed releases.
+                if d_id in to_run or d_id in d_vend_id or d in d_kbds:
                     evs.extend(d.produce(r))
-
-            # Read delayed events
-            for d in d_kbds:
-                evs.extend(d.produce([]))
 
             evs = multiplexer.process(evs)
             if evs:

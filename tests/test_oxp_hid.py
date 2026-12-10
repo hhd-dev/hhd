@@ -3,6 +3,7 @@ from unittest.mock import Mock, patch
 
 from hhd.controller.physical.evdev import B
 from hhd.device.oxp.base import (
+    OxpAtKbd,
     RGB_MODES_FULL,
     RGB_MODES_FULL_BREATHING,
 )
@@ -18,6 +19,31 @@ from hhd.device.oxp.hid_v1 import INITIALIZE, INITIALIZE_X2
 
 
 class OxpX2HidTest(unittest.TestCase):
+    def test_at_keyboard_defers_volume_releases_to_next_loop(self):
+        def button(code, value):
+            return {"type": "button", "code": code, "value": value}
+
+        up_press = button("key_volumeup", True)
+        up_release = button("key_volumeup", False)
+        down_press = button("key_volumedown", True)
+        down_release = button("key_volumedown", False)
+        keyboard = OxpAtKbd(vid=[1], pid=[1], btn_map=BTN_MAPPINGS)
+        with patch(
+            "hhd.controller.physical.evdev.GenericGamepadEvdev.produce",
+            side_effect=[
+                [up_press, up_release, down_press, down_release],
+                [up_press, up_release],
+                [],
+                [],
+                [],
+            ],
+        ):
+            self.assertEqual(keyboard.produce([42]), [up_press, down_press])
+            self.assertEqual(keyboard.produce([42]), [up_release, down_release])
+            self.assertEqual(keyboard.produce([]), [up_press])
+            self.assertEqual(keyboard.produce([]), [up_release])
+            self.assertEqual(keyboard.produce([]), [])
+
     def test_apex_swaps_hid_back_buttons(self):
         for quirk in (None, "apex"):
             with self.subTest(quirk=quirk):
