@@ -340,7 +340,7 @@ def controller_loop(
                 qam_hold = "hhd"
     else:
         qam_button = None
-        l4r4_enabled = not mode_hid
+        l4r4_enabled = True
         qam_hold = "hhd"
 
     keyboard_is = "steam_qam" if dedicated_hhd_button else "keyboard"

@@ -131,6 +131,7 @@ class GpdWinButtonTest(unittest.TestCase):
                 )
                 if reverse is not None:
                     conf["reverse_home_mode"] = reverse
+                    conf["l4r4"] = "disabled"
                 stop = Event()
                 stop.set()
                 inputs = stack.enter_context(patch.object(base, "GenericGamepadEvdev"))
@@ -140,6 +141,7 @@ class GpdWinButtonTest(unittest.TestCase):
                 )
                 for constructor in (inputs, vendor):
                     constructor.return_value.open.return_value = []
+                backbuttons.return_value.open.return_value = []
                 stack.enter_context(patch.object(base, "HrtimerTrigger"))
                 stack.enter_context(patch.object(base, "UInputDevice"))
                 stack.enter_context(
@@ -157,7 +159,7 @@ class GpdWinButtonTest(unittest.TestCase):
                     inputs.call_args_list[0].kwargs["btn_map"][B("BTN_MODE")], home
                 )
                 self.assertTrue(mux.call_args.kwargs["share_to_qam"])
-                backbuttons.return_value.open.assert_not_called()
+                backbuttons.return_value.open.assert_called_once()
                 vendor.return_value.open.assert_called_once()
 
                 device = GenericGamepadHidraw(**vendor.call_args.kwargs)
