@@ -31,6 +31,7 @@ DPTC_15W = _same_power_source(_profiles(5, 10, 15))
 DPTC_18W = _same_power_source(_profiles(5, 12, 18))
 DPTC_HANDHELD = _same_power_source(_profiles(8, 15, 25))
 DPTC_AI_MAX = _same_power_source(_profiles(15, 25, 45))
+DPTC_WIN_MAX_3 = _same_power_source(_profiles(20, 40, 80))
 
 # Lenovo platform profiles.
 LEGION_GO = _same_power_source(_profiles(8, 15, 20))
@@ -133,6 +134,7 @@ PRODUCT_PROFILE_DATA: dict[str, PowerProfileUnits] = {
     "G1622-01": DPTC_HANDHELD,
     "G1628-04-L": DPTC_HANDHELD,
     "G1628-04": DPTC_HANDHELD,
+    "G1638-01": DPTC_WIN_MAX_3,
     # Other kernel product-name quirks
     "KONKR FIT": DPTC_HANDHELD,
     "Loki Max": DPTC_HANDHELD,
