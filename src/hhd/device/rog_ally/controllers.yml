@@ -75,3 +75,41 @@ children:
     tags: [advanced]
     title: RGB During Charging Asleep
     default: False
+
+  xbox_led:
+    type: mode
+    title: Xbox Button LED
+    tags: [non-essential]
+    default: steady
+    modes:
+      disabled:
+        type: container
+        title: Disabled
+        tags: [disabled]
+        children: {}
+      steady:
+        type: container
+        title: Steady
+        children:
+          brightness:
+            type: multiple
+            title: Brightness
+            tags: [non-essential, ordinal]
+            options:
+              low: "Low"
+              medium: "Medium"
+              high: "High"
+            default: high
+      breathe:
+        type: container
+        title: Breathing
+        children:
+          brightness:
+            type: multiple
+            title: Brightness
+            tags: [non-essential, ordinal]
+            options:
+              low: "Low"
+              medium: "Medium"
+              high: "High"
+            default: high
