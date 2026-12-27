@@ -80,7 +80,7 @@ children:
     type: mode
     title: Xbox Button LED
     tags: [non-essential]
-    default: steady
+    default: disabled
     modes:
       disabled:
         type: container
