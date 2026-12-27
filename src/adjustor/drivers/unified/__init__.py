@@ -160,8 +160,9 @@ def setup_mode_units(units: dict[str, int], obj: dict):
 
 def set_mode(data: PPData, profile: str):
     try:
+        provider = f" ('{data.provider}')" if data.fn != data.provider else ""
         logger.info(
-            f"Setting platform profile for '{data.fn}'{' (\'' + data.provider + '\')' if data.fn != data.provider else ''} to '{profile}'"
+            f"Setting platform profile for '{data.fn}'{provider} to '{profile}'"
         )
         with open(os.path.join(PP_PATH, data.pp, "profile"), "w") as f:
             f.write(profile)

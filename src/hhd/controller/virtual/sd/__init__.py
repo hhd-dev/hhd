@@ -259,11 +259,14 @@ class SteamdeckController(Producer, Consumer):
                                         signed=False,
                                     )
                                     ss.append(
-                                        f"{SD_SETTINGS[rtype] if rtype < len(SD_SETTINGS) else "UNKNOWN"} ({rtype:02d}): {rdata:02x}"
+                                        f"{SD_SETTINGS[rtype] if rtype < len(SD_SETTINGS) else 'UNKNOWN'} ({rtype:02d}): {rdata:02x}"
                                     )
                                 mlen = max(map(len, ss))
+                                settings = "".join(
+                                    "\n > " + " " * (mlen - len(x)) + x for x in ss
+                                )
                                 logger.info(
-                                    f"SD Received Settings (n={rnum // 3}):{''.join(map(lambda x: '\n > ' + ' '*(mlen - len(x)) + x, ss))}"
+                                    f"SD Received Settings (n={rnum // 3}):{settings}"
                                 )
                         case _:
                             if DEBUG_MODE:
