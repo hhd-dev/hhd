@@ -143,7 +143,7 @@ class PowerPlugin(HHDPlugin):
                             continue
 
                     with open(
-                        f"/sys/class/thermal/{therm}/{trip.replace("_type", "_temp")}"
+                        f"/sys/class/thermal/{therm}/{trip.replace('_type', '_temp')}"
                     ) as f:
                         self.therm[f"/sys/class/thermal/{therm}/temp"] = max(
                             int(f.read()), MIN_HOT_TEMPERATURE

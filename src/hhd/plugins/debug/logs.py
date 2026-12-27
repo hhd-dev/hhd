@@ -51,9 +51,8 @@ Debug Log created by Handheld Daemon at {datetime.datetime.now().strftime('%d/%m
 
     out += "Kernel Version (uname -sr):\n"
     try:
-        out += f"\"{subprocess.run(
-            ['uname', '-sr'], capture_output=True, text=True
-        ).stdout.strip()}\"\n"
+        uname = subprocess.run(["uname", "-sr"], capture_output=True, text=True)
+        out += f'"{uname.stdout.strip()}"\n'
     except Exception as e:
         out += f"Error reading kernel version: {e}\n"
 
