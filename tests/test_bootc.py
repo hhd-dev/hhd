@@ -1,4 +1,5 @@
 import io
+import json
 import signal
 import unittest
 from unittest.mock import MagicMock, patch
@@ -13,8 +14,45 @@ from hhd.plugins.bootc import (
     BOOTC_UPDATE_CMD,
     BootcPlugin,
     FLATPAK_UPDATE_CMD,
+    get_branch,
+    get_rebase_refs,
 )
 from hhd.plugins.settings import parse_defaults
+
+
+class BootcRebaseTest(unittest.TestCase):
+    def test_stable_prefers_bare_date_tags_before_limiting_versions(self):
+        versions = [
+            "stable",
+            "20261123.6",
+            "stable-20261214.3",
+            "20261214.3",
+            "stable-20261207.5",
+            "9.0",
+            "rolling",
+            "rolling-20261214.3",
+            "latest",
+            "x86_64",
+        ]
+        tags = {}
+        with patch(
+            "hhd.plugins.bootc.subprocess.check_output",
+            return_value=json.dumps({"RepoTags": versions}).encode(),
+        ):
+            get_rebase_refs(
+                "i.anatase.org/anatase:stable",
+                tags,
+                lim=2,
+                branches={"rolling": "Rolling", "stable": "Stable"},
+            )
+
+        self.assertEqual(tags["stable"], ["20261214.3", "stable-20261207.5"])
+        self.assertEqual(tags["rolling"], ["rolling-20261214.3"])
+
+    def test_pinned_anatase_version_resolves_to_stable(self):
+        branches = {"rolling": "Rolling", "stable": "Stable"}
+        ref = "i.anatase.org/anatase:20261214.3"
+        self.assertEqual(get_branch(ref, branches, fallback=False), "stable")
 
 
 class BootcFlatpakTest(unittest.TestCase):

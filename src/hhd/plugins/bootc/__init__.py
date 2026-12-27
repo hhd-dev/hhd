@@ -130,13 +130,18 @@ def get_ref_from_status(status: dict | None):
     )
 
 
+def _matches_branch(tag: str, branch: str) -> bool:
+    # Anatase publishes stable releases as bare date tags, e.g. 20261214.3.
+    return tag.startswith(branch) or (branch == "stable" and tag.startswith("20"))
+
+
 def get_branch(ref: str, branches: dict, fallback: bool = True):
     if ":" not in ref:
         return next(iter(branches))
     curr_tag = ref[ref.rindex(":") + 1 :]
 
     for branch in branches:
-        if curr_tag.startswith(branch):
+        if _matches_branch(curr_tag, branch):
             return branch
 
     if not fallback:
@@ -153,9 +158,18 @@ def get_rebase_refs(ref: str, tags, lim: int = 7, branches: dict = {}):
         versions = data.get("RepoTags", [])
 
         for branch in branches:
-            same_branch = [v for v in versions if v.startswith(branch) and v != branch]
-            same_branch.sort(reverse=True)
-            tags[branch] = same_branch[:lim]
+            same_branch = {
+                v for v in versions if v != branch and _matches_branch(v, branch)
+            }
+            if branch == "stable":
+                # Prefer bare tags, but keep releases only published as stable-X.
+                same_branch -= {f"stable-{v}" for v in same_branch}
+                ordered = sorted(
+                    same_branch, key=lambda v: v.removeprefix("stable-"), reverse=True
+                )
+            else:
+                ordered = sorted(same_branch, reverse=True)
+            tags[branch] = ordered[:lim]
 
         logger.info(f"Finished getting refs")
     except Exception as e:
