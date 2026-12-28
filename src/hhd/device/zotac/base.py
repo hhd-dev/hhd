@@ -10,8 +10,9 @@ from hhd.controller.lib.hide import unhide_all
 from hhd.controller.physical.evdev import B as EC
 from hhd.controller.physical.evdev import GenericGamepadEvdev, enumerate_evs
 from hhd.controller.physical.hidraw import GenericGamepadHidraw
+from hhd.controller.physical.imu import CombinedImu, HrtimerTrigger
 from hhd.controller.virtual.uinput import UInputDevice
-from hhd.plugins import Config, Context, Emitter, get_outputs
+from hhd.plugins import Config, Context, Emitter, get_gyro_state, get_outputs
 
 from .const import (
     BACKLIGHT_DIR,
@@ -35,7 +36,7 @@ LONGER_ERROR_DELAY = 3
 LONGER_ERROR_MARGIN = 1.3
 
 REPORT_DELAY_MAX = 1 / 25
-REPORT_DELAY_MIN = 1 / 400
+REPORT_FREQ_MAX = 400
 
 KBD_VID = 0x0001
 KBD_PID = 0x0001
@@ -225,10 +226,15 @@ def controller_loop(
     d_producers, d_outs, d_params = get_outputs(
         conf["controller_mode"],
         None,
-        False,
+        conf["imu"].to(bool),
         emit=emit,
         extra_buttons=dconf["extra_buttons"],
     )
+
+    imu_hz = conf["imu_hz"].to(int)
+    d_imu = CombinedImu(imu_hz, get_gyro_state(conf["imu_axis"], dconf["mapping"]))
+    d_timer = HrtimerTrigger(imu_hz, [HrtimerTrigger.IMU_NAMES])
+    report_delay_min = 1 / max(REPORT_FREQ_MAX, imu_hz)
 
     d_xinput = GenericGamepadEvdev(
         vid=ZOTAC_VIDS,
@@ -265,11 +271,18 @@ def controller_loop(
     dial_paddles = DialPaddles()
     devs = []
     fd_to_dev = {}
+
+    def prepare(d):
+        devs.append(d)
+        for fd in d.open():
+            fd_to_dev[fd] = d
+
     try:
-        for d in (d_xinput, d_volume_btn, *get_devices(conf), *d_producers):
-            devs.append(d)
-            for fd in d.open():
-                fd_to_dev[fd] = d
+        prepare(d_xinput)
+        if d_params.get("uses_motion", True) and d_timer.open():
+            prepare(d_imu)
+        for d in (d_volume_btn, *get_devices(conf), *d_producers):
+            prepare(d)
 
         logger.info("Emulated controller launched, have fun!")
         while not should_exit.is_set() and not updated.is_set():
@@ -297,9 +310,13 @@ def controller_loop(
                 d.consume(evs)
 
             elapsed = time.perf_counter() - start
-            if elapsed < REPORT_DELAY_MIN:
-                time.sleep(REPORT_DELAY_MIN - elapsed)
+            if elapsed < report_delay_min:
+                time.sleep(report_delay_min - elapsed)
     finally:
+        try:
+            d_timer.close()
+        except Exception as e:
+            logger.error(f"Error while closing the IMU timer:\n{e}")
         for d in reversed(devs):
             try:
                 d.close(not updated.is_set())

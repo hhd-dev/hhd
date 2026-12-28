@@ -1,6 +1,7 @@
 from hhd.controller import Button
 from hhd.controller.physical.evdev import B
 from hhd.controller.physical.hidraw import BM
+from hhd.plugins import gen_gyro_state
 
 # 0x1E19 is listed by InputPlumber, the tested device uses 0x1EE9
 ZOTAC_VIDS = [0x1EE9, 0x1E19]
@@ -11,6 +12,8 @@ CONFS = {
     "ZOTAC GAMING ZONE": {
         "name": "Zotac Gaming Zone (1st gen)",
         "extra_buttons": "dual",
+        # Verified in Steam (pitch, yaw, roll)
+        "mapping": gen_gyro_state("z", True, "x", True, "y", True),
     },
 }
 
