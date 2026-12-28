@@ -6,6 +6,7 @@ from hhd.plugins import (
     Context,
     Emitter,
     HHDPlugin,
+    get_gyro_config,
     get_outputs_config,
     load_relative_yaml,
 )
@@ -47,6 +48,9 @@ class ZotacControllerPlugin(HHDPlugin):
                 has_leds=False,
                 extra_buttons=self.dconf["extra_buttons"],
             )
+        )
+        base["controllers"]["zotac"]["children"]["imu_axis"] = get_gyro_config(
+            self.dconf["mapping"]
         )
         return base
 

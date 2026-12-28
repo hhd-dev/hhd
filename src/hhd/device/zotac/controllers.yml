@@ -53,6 +53,27 @@ children:
       Swaps the Guide and QAM buttons with start and select.
     default: False
 
+  #
+  # Common settings
+  #
+  imu:
+    type: bool
+    title: Motion Support
+    hint: >-
+      Enable gyroscope/accelerometer (IMU) support (.3% background CPU use)
+    default: True
+
+  imu_hz:
+    type: discrete
+    title: Motion Hz
+    tags: [ non-essential ]
+    hint: >-
+      Sets the sampling frequency for the IMU.
+    options: [100, 200, 400, 800]
+    default: 400
+
+  imu_axis:
+
   nintendo_mode:
     type: bool
     title: Nintendo Mode (A-B Swap)
