@@ -111,6 +111,7 @@ BOARD_PROFILE_DATA: dict[str, PowerProfileUnits] = {
     "AIR": DPTC_15W,
     # ZOTAC Gaming Zone
     "G0A1W": DPTC_HANDHELD,
+    "G1A1W": DPTC_HANDHELD,
 }
 
 
