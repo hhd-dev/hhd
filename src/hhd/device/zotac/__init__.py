@@ -45,7 +45,6 @@ class ZotacControllerPlugin(HHDPlugin):
         base["controllers"]["zotac"]["children"]["controller_mode"].update(
             get_outputs_config(
                 can_disable=True,
-                has_leds=False,
                 extra_buttons=self.dconf["extra_buttons"],
             )
         )

@@ -6,6 +6,7 @@ from threading import Event as TEvent
 from typing import Iterator, Sequence
 
 from hhd.controller import DEBUG_MODE, Button, Event, Multiplexer, can_read
+from hhd.controller.base import RgbLedEvent
 from hhd.controller.lib.hide import unhide_all
 from hhd.controller.physical.evdev import B as EC
 from hhd.controller.physical.evdev import GenericGamepadEvdev, enumerate_evs
@@ -25,9 +26,16 @@ from .const import (
     DIAL_REPORT,
     DIAL_RIGHT,
     PADDLE_CMDS,
+    RGB_DELAY,
+    RGB_EFFECT_DELAY,
+    RGB_EFFECTS,
+    RGB_MODES,
+    RGB_OFF,
+    RGB_SPEEDS,
     ZOTAC_BTN_MAPPINGS,
     ZOTAC_PID,
     ZOTAC_VIDS,
+    gen_cmd,
 )
 
 FIND_DELAY = 0.1
@@ -58,8 +66,38 @@ def step_brightness(up: bool):
         logger.error(f"Could not set brightness:\n{e}")
 
 
-class PaddleHidraw(GenericGamepadHidraw):
+def rgb_cmds(ev: RgbLedEvent, last: int | None) -> list[tuple[bytes, float]]:
+    """Commands to apply the event after the last effect, with their delays."""
+    effect = RGB_EFFECTS[ev["mode"]]
+    effects = [effect] if effect != last else []
+    # The band stays dark if the first effect is the one that was active
+    # already, so turn it off once
+    if last is None and effect != RGB_OFF:
+        effects.insert(0, RGB_OFF)
+
+    cmds = [(gen_cmd(f"ad02 {e:02x}"), RGB_EFFECT_DELAY) for e in effects]
+    if effect != RGB_OFF:
+        # Color of both LED sets (10 LEDs each), speed, and brightness
+        color = bytes([ev["red"], ev["green"], ev["blue"]]).hex() * 10
+        cmds += [
+            (gen_cmd(f"ad00 00 0000 {color}"), RGB_DELAY),
+            (gen_cmd(f"ad00 01 0000 {color}"), RGB_DELAY),
+            (gen_cmd(f"ad01 {RGB_SPEEDS[ev['speedd']]:02x}"), RGB_DELAY),
+            (gen_cmd(f"ad03 {int(ev['brightness'] * 100):02x}"), RGB_DELAY),
+        ]
+    return cmds
+
+
+class CommandHidraw(GenericGamepadHidraw):
+    """Maps the paddles and controls the RGB."""
+
     def open(self) -> Sequence[int]:
+        self.rgb: RgbLedEvent | None = None
+        self.rgb_effect: int | None = None
+        self.rgb_queue: list[tuple[bytes, float]] = []
+        # The effect may have been changed right before a restart
+        self.rgb_next = time.perf_counter() + RGB_EFFECT_DELAY
+
         fds = super().open()
         if self.dev:
             for cmd in PADDLE_CMDS:
@@ -68,6 +106,31 @@ class PaddleHidraw(GenericGamepadHidraw):
                 if self.dev.read(timeout=200)[4:5] != cmd[5:6]:
                     logger.warning("No reply to the paddle mapping command.")
         return fds
+
+    def consume(self, events: Sequence[Event]):
+        for ev in events:
+            if ev["type"] == "led" and ev["mode"] in RGB_EFFECTS:
+                self.rgb = ev
+
+        # Called at least every REPORT_DELAY_MAX, so wait without blocking
+        curr = time.perf_counter()
+        if not self.dev or curr < self.rgb_next:
+            return
+
+        if self.rgb and not self.rgb_queue:
+            self.rgb_queue = rgb_cmds(self.rgb, self.rgb_effect)
+            self.rgb_effect = RGB_EFFECTS[self.rgb["mode"]]
+            self.rgb = None
+
+        if self.rgb_queue:
+            cmd, delay = self.rgb_queue.pop(0)
+            self.rgb_next = curr + delay
+            try:
+                self.dev.write(cmd)
+            except Exception as e:
+                logger.error(f"Error while setting RGB:\n{e}")
+                # Start over with the next change
+                self.rgb_queue, self.rgb_effect = [], None
 
 
 class DialHidraw(GenericGamepadHidraw):
@@ -138,9 +201,6 @@ def get_devices(conf: Config) -> Iterator[GenericGamepadEvdev | GenericGamepadHi
         capabilities={EC("EV_KEY"): [EC("KEY_SWITCHVIDEOMODE")]},
         required=False,
         grab=True,
-    )
-    yield PaddleHidraw(
-        vid=ZOTAC_VIDS, pid=[ZOTAC_PID], interface=CMD_INTERFACE, required=False
     )
     for dial, bits in (("dial_left", DIAL_LEFT), ("dial_right", DIAL_RIGHT)):
         action = conf[dial].to(str)
@@ -228,6 +288,7 @@ def controller_loop(
         None,
         conf["imu"].to(bool),
         emit=emit,
+        rgb_modes=RGB_MODES,
         extra_buttons=dconf["extra_buttons"],
     )
 
@@ -242,6 +303,9 @@ def controller_loop(
         capabilities={EC("EV_KEY"): [EC("BTN_A")]},
         required=True,
         hide=True,
+    )
+    d_cmd = CommandHidraw(
+        vid=ZOTAC_VIDS, pid=[ZOTAC_PID], interface=CMD_INTERFACE, required=False
     )
     d_volume_btn = UInputDevice(
         name="Handheld Daemon Volume Keyboard",
@@ -281,7 +345,7 @@ def controller_loop(
         prepare(d_xinput)
         if d_params.get("uses_motion", True) and d_timer.open():
             prepare(d_imu)
-        for d in (d_volume_btn, *get_devices(conf), *d_producers):
+        for d in (d_volume_btn, d_cmd, *get_devices(conf), *d_producers):
             prepare(d)
 
         logger.info("Emulated controller launched, have fun!")
@@ -306,6 +370,7 @@ def controller_loop(
                 d_volume_btn.consume(evs)
                 d_xinput.consume(evs)
 
+            d_cmd.consume(evs)
             for d in d_outs:
                 d.consume(evs)
 

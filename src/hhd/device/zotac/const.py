@@ -1,4 +1,7 @@
-from hhd.controller import Button
+from typing import Sequence
+
+from hhd.controller import Button, RgbMode
+from hhd.controller.base import RgbSettings
 from hhd.controller.physical.evdev import B
 from hhd.controller.physical.hidraw import BM
 from hhd.plugins import gen_gyro_state
@@ -35,12 +38,47 @@ ZOTAC_BTN_MAPPINGS: dict[int, Button] = {
     B("KEY_F22"): "extra_r1",  # M1
 }
 
-# Maps M1 to F22 and M2 to F21 until the controller re-enumerates: report id,
-# header, command 0xA1 (set mapping), source, target key, padding, CRC16
+
+def gen_cmd(cmd: str) -> bytes:
+    """Pads the command and adds the report id, header, and CRC-16/KERMIT.
+
+    Commands are not saved and apply until the controller re-enumerates."""
+    data = bytes.fromhex(cmd).ljust(58, b"\0")
+    crc = 0
+    for b in data:
+        crc ^= b
+        for _ in range(8):
+            crc = (crc >> 1) ^ (0x8408 if crc & 1 else 0)
+    return bytes.fromhex("00e100003c") + data + crc.to_bytes(2, "big")
+
+
+# Set mapping (0xA1), source, target key: M1 to F22 and M2 to F21
 PADDLE_CMDS = (
-    bytes.fromhex("00e100003ca101 000000000000 71" + "00" * 49 + "a7e5"),
-    bytes.fromhex("00e100003ca102 000000000000 70" + "00" * 49 + "45d7"),
+    gen_cmd("a101 000000000000 71"),
+    gen_cmd("a102 000000000000 70"),
 )
+
+RGB_MODES: dict[RgbMode, Sequence[RgbSettings]] = {
+    "disabled": [],
+    "solid": ["color"],
+    "pulse": ["color", "speedd"],
+    "rainbow": ["brightness", "speedd"],
+    "spiral": ["brightness", "speedd"],
+}
+RGB_OFF = 0xF0
+RGB_EFFECTS = {
+    "disabled": RGB_OFF,
+    "solid": 0x04,
+    "pulse": 0x01,
+    "rainbow": 0x03,
+    "spiral": 0x00,
+}
+RGB_SPEEDS = {"low": 0, "medium": 1, "high": 2}
+
+# The firmware drops commands that are sent right after changing the effect
+RGB_EFFECT_DELAY = 0.5
+# Pause between the other RGB commands
+RGB_DELAY = 0.02
 
 # Dials: each detent sends report 0x03 with a bit in byte 3, then a null report
 DIAL_REPORT = 0x03
