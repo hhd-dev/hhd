@@ -11,9 +11,9 @@ ZOTAC_VIDS = [0x1EE9, 0x1E19]
 ZOTAC_PID = 0x1590
 
 CONFS = {
-    # Board name: G0A1W
+    # Board names: G0A1W, G1A1W
     "ZOTAC GAMING ZONE": {
-        "name": "Zotac Gaming Zone (1st gen)",
+        "name": "Zotac Gaming Zone",
         "extra_buttons": "dual",
         # Verified in Steam (pitch, yaw, roll)
         "mapping": gen_gyro_state("z", True, "x", True, "y", True),
@@ -33,7 +33,7 @@ ZOTAC_BTN_MAPPINGS: dict[int, Button] = {
     # Home button: short press sends Meta+D, long press Ctrl+Alt+KP Delete
     B("KEY_D"): "keyboard",
     B("KEY_KPDOT"): "share",
-    # Paddles, see PADDLE_CMDS
+    # Paddles, see INIT_CMDS
     B("KEY_F21"): "extra_l1",  # M2
     B("KEY_F22"): "extra_r1",  # M1
 }
@@ -52,8 +52,10 @@ def gen_cmd(cmd: str) -> bytes:
     return bytes.fromhex("00e100003c") + data + crc.to_bytes(2, "big")
 
 
-# Set mapping (0xA1), source, target key: M1 to F22 and M2 to F21
-PADDLE_CMDS = (
+INIT_CMDS = (
+    # Set profile (0xB1): gamepad instead of desktop, each has its own mapping
+    gen_cmd("b1 00"),
+    # Set mapping (0xA1), source, target key: M1 to F22 and M2 to F21
     gen_cmd("a101 000000000000 71"),
     gen_cmd("a102 000000000000 70"),
 )
