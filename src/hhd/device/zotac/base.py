@@ -283,13 +283,15 @@ def plugin_run(
 def controller_loop(
     conf: Config, should_exit: TEvent, updated: TEvent, dconf: dict, emit: Emitter
 ):
+    # Steam only shows the lower paddles if the controller has four
+    dials = (conf["dial_left"].to(str), conf["dial_right"].to(str))
     d_producers, d_outs, d_params = get_outputs(
         conf["controller_mode"],
         None,
         conf["imu"].to(bool),
         emit=emit,
         rgb_modes=RGB_MODES,
-        extra_buttons=dconf["extra_buttons"],
+        extra_buttons="quad" if "steam_input" in dials else dconf["extra_buttons"],
     )
 
     imu_hz = conf["imu_hz"].to(int)
