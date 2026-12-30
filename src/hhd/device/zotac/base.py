@@ -25,7 +25,7 @@ from .const import (
     DIAL_LEFT,
     DIAL_REPORT,
     DIAL_RIGHT,
-    PADDLE_CMDS,
+    INIT_CMDS,
     RGB_DELAY,
     RGB_EFFECT_DELAY,
     RGB_EFFECTS,
@@ -89,7 +89,7 @@ def rgb_cmds(ev: RgbLedEvent, last: int | None) -> list[tuple[bytes, float]]:
 
 
 class CommandHidraw(GenericGamepadHidraw):
-    """Maps the paddles and controls the RGB."""
+    """Sets the gamepad mode, maps the paddles, and controls the RGB."""
 
     def open(self) -> Sequence[int]:
         self.rgb: RgbLedEvent | None = None
@@ -100,11 +100,11 @@ class CommandHidraw(GenericGamepadHidraw):
 
         fds = super().open()
         if self.dev:
-            for cmd in PADDLE_CMDS:
+            for cmd in INIT_CMDS:
                 self.dev.write(cmd)
                 # Replies echo the command, wait for it before the next one
                 if self.dev.read(timeout=200)[4:5] != cmd[5:6]:
-                    logger.warning("No reply to the paddle mapping command.")
+                    logger.warning(f"No reply to the command {cmd[5]:02x}.")
         return fds
 
     def consume(self, events: Sequence[Event]):

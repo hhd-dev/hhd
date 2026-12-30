@@ -9,7 +9,7 @@ from hhd.device.zotac.const import (
     DIAL_ACTIONS,
     DIAL_REPORT,
     DIAL_RIGHT,
-    PADDLE_CMDS,
+    INIT_CMDS,
     RGB_EFFECTS,
     RGB_MODES,
     gen_cmd,
@@ -36,13 +36,13 @@ class ZotacTest(unittest.TestCase):
         # Captured reply (firmware 1.3.9.1) with M1 mapped to F22: command 0xA2
         reply = bytes.fromhex("a201" + "00" * 6 + "71" + "00" * 49 + "b02a")
         self.assertEqual(gen_cmd("a201 000000000000 71")[5:], reply)
-        self.assertEqual(PADDLE_CMDS[0][6:63], reply[1:-2])
-        for cmd, crc in zip(PADDLE_CMDS, ("a7e5", "45d7")):
+        self.assertEqual(INIT_CMDS[1][6:63], reply[1:-2])
+        for cmd, crc in zip(INIT_CMDS[1:], ("a7e5", "45d7")):
             self.assertEqual(len(cmd), 65)
             self.assertEqual(cmd[63:].hex(), crc)
 
-    def test_paddles_are_mapped_on_open(self):
-        for replies, warnings in ((True, 0), (False, 2)):
+    def test_gamepad_mode_and_paddles_are_set_on_open(self):
+        for replies, warnings in ((True, 0), (False, 3)):
             paddles = base.CommandHidraw()
             with (
                 patch.object(paddles, "dev") as dev,
@@ -54,7 +54,7 @@ class ZotacTest(unittest.TestCase):
                 )
                 self.assertEqual(paddles.open(), [42])
                 self.assertEqual(
-                    [c.args[0] for c in dev.write.call_args_list], list(PADDLE_CMDS)
+                    [c.args[0] for c in dev.write.call_args_list], list(INIT_CMDS)
                 )
             self.assertEqual(warning.call_count, warnings)
 
