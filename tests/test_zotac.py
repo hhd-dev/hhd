@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from hhd.device.zotac import base
 from hhd.device.zotac.const import (
+    CONFS,
     DIAL_ACTIONS,
     DIAL_REPORT,
     DIAL_RIGHT,
@@ -13,6 +14,7 @@ from hhd.device.zotac.const import (
     RGB_MODES,
     gen_cmd,
 )
+from hhd.plugins import Config
 
 
 def led(mode, color=(0, 0, 0), brightness=1.0, speedd="high"):
@@ -188,6 +190,21 @@ class ZotacTest(unittest.TestCase):
         # Other events pass through
         ev = {"type": "button", "code": "extra_r1", "value": True}
         self.assertEqual(base.DialPaddles().process([ev], 1), [ev])
+
+    def test_steam_input_dials_need_four_paddles(self):
+        for left, right, expected in (
+            ("brightness", "volume", "dual"),
+            ("brightness", "steam_input", "quad"),
+            ("steam_input", "disabled", "quad"),
+        ):
+            conf = Config({"controller_mode": {}, "imu": True})
+            conf["dial_left"], conf["dial_right"] = left, right
+            with patch.object(base, "get_outputs", side_effect=OSError) as outputs:
+                with self.assertRaises(OSError):
+                    base.controller_loop(
+                        conf, None, None, CONFS["ZOTAC GAMING ZONE"], None
+                    )
+            self.assertEqual(outputs.call_args.kwargs["extra_buttons"], expected)
 
     def test_brightness_is_clamped(self):
         with tempfile.TemporaryDirectory() as root:
