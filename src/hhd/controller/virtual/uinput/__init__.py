@@ -3,9 +3,9 @@ import time
 from typing import Sequence
 
 try:
-    from evdev.uinput import UInput
+    from evdev.uinput import UInput, UInputError
 except ImportError:
-    from evdev import UInput  # type: ignore[no-redef]
+    from evdev import UInput, UInputError  # type: ignore[no-redef]
 
 from hhd.controller.base import Consumer, Event, Producer, can_read
 from hhd.controller.const import Axis, Button
@@ -321,8 +321,14 @@ class UInputDevice(Consumer, Producer):
                     pass
                 elif ev.type == B("EV_UINPUT"):
                     if ev.code == B("UI_FF_UPLOAD"):
-                        # Keep uploaded effect to apply on input
-                        upload = self.dev.begin_upload(ev.value)
+                        # A request can expire before either ioctl on resume.
+                        try:
+                            upload = self.dev.begin_upload(ev.value)
+                            self.dev.end_upload(upload)
+                        except UInputError as e:
+                            logger.warning("Skipping failed force-feedback upload: %s", e)
+                            continue
+
                         if upload.effect.type == B("FF_RUMBLE"):
                             data = upload.effect.u.ff_rumble_effect
 
@@ -332,12 +338,13 @@ class UInputDevice(Consumer, Producer):
                                 "weak_magnitude": data.weak_magnitude / 0xFFFF,
                                 "strong_magnitude": data.strong_magnitude / 0xFFFF,
                             }
-                        self.dev.end_upload(upload)
                     elif ev.code == B("UI_FF_ERASE"):
-                        # Ignore erase events
-                        erase = self.dev.begin_erase(ev.value)
-                        erase.retval = 0
-                        self.dev.end_erase(erase)
+                        try:
+                            erase = self.dev.begin_erase(ev.value)
+                            erase.retval = 0
+                            self.dev.end_erase(erase)
+                        except UInputError as e:
+                            logger.warning("Skipping failed force-feedback erase: %s", e)
                 elif ev.type == B("EV_FF") and ev.value:
                     if self.rumble:
                         out.append(self.rumble)
