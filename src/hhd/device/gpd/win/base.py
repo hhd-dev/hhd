@@ -4,13 +4,15 @@ import time
 from threading import Event as TEvent
 from typing import Sequence
 
-import evdev
-
 from hhd.controller import DEBUG_MODE, Event, Multiplexer, can_read
 from hhd.controller.base import Event
 from hhd.controller.lib.hide import unhide_all
-from hhd.controller.physical.evdev import B as EC
-from hhd.controller.physical.evdev import GenericGamepadEvdev, XBOX_BUTTON_MAP
+from hhd.controller.physical.evdev import (
+    B as EC,
+    GenericGamepadEvdev,
+    XBOX_BUTTON_MAP,
+    enumerate_evs,
+)
 from hhd.controller.physical.hidraw import BM, GenericGamepadHidraw
 from hhd.controller.physical.imu import CombinedImu, HrtimerTrigger
 from hhd.controller.virtual.uinput import UInputDevice
@@ -178,13 +180,10 @@ def plugin_run(
         else:
             first_disabled = True
 
-        found_gamepad = False
         try:
-            for d in evdev.list_devices():
-                dev = evdev.InputDevice(d)
-                if dev.info.vendor == GAMEPAD_VID and dev.info.product == GAMEPAD_PID:
-                    found_gamepad = True
-                    break
+            # Probing the cached virtual pad can block on a force-feedback
+            # request that the cache thread still needs to acknowledge.
+            found_gamepad = bool(enumerate_evs(vid=GAMEPAD_VID, pid=GAMEPAD_PID))
         except Exception:
             logger.warning("Failed finding device, skipping check.")
             found_gamepad = True

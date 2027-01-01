@@ -44,6 +44,31 @@ class RecordingEmitter:
         return False
 
 
+class GpdWinDiscoveryTest(unittest.TestCase):
+    def test_waits_for_physical_pad_without_opening_cached_controller(self):
+        cached = {"/dev/input/event17": {"vendor": 0x045E, "product": 0x02E3}}
+        pad = {"/dev/input/event6": {"vendor": 0x045E, "product": 0x028E}}
+        conf = Config({"controller_mode": {"mode": "xbox_elite"}})
+        stop = Mock()
+        stop.is_set.side_effect = [False, False, True]
+        with (
+            patch(
+                "hhd.controller.physical.evdev.list_evs",
+                side_effect=[cached, cached | pad],
+            ),
+            patch.object(evdev, "list_devices", return_value=list(cached)),
+            patch.object(evdev, "InputDevice") as open_device,
+            patch.object(base.time, "sleep") as sleep,
+            patch.object(base, "controller_loop") as loop,
+            patch.object(base, "unhide_all"),
+        ):
+            base.plugin_run(conf, Mock(), None, stop, Event(), GPD_CONFS["G1618-05"])
+
+        open_device.assert_not_called()
+        sleep.assert_called_once_with(base.ERROR_DELAY)
+        loop.assert_called_once()
+
+
 class GpdWinButtonTest(unittest.TestCase):
     def test_win5_maps_f13_separately_from_keyboard_button(self):
         self.assertEqual(DIRECT_BUTTONS[B("KEY_F13")], "share")
