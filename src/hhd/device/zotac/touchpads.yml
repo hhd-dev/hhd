@@ -1,0 +1,83 @@
+type: container
+tags: []
+title: Touchpads
+hint: >-
+  Configures the touchpads and the actions for clicking their edges.
+
+children:
+  mode:
+    type: multiple
+    title: Right Touchpad
+    hint: >-
+      Moves the mouse or becomes the touchpad of the emulated controller, so that
+      it can be mapped in Steam Input. This requires the Dualsense or the Steam
+      Controller in handheld mode, and hides the mouse cursor in the Steam menus.
+      The touchpad only reports motion, so every touch starts in the center.
+    options:
+      mouse: "Mouse"
+      gamemode: "Steam Input in Gamemode"
+      always: "Steam Input"
+    default: mouse
+
+  left_up: &zone
+    type: multiple
+    title: Left Touchpad Top
+    hint: >-
+      Action for clicking this edge. By default, the left touchpad does nothing
+      and the right one clicks the mouse, or itself when used with Steam Input.
+      L4/R4, L5/R5, and Touchpad Click can be mapped in Steam Input. L4/R4 are
+      shared with the paddles (M2/M1) and L5/R5 with the dials.
+    options:
+      default: "Default"
+      disabled: "Disabled"
+      mouse_left: "Mouse Left Click"
+      mouse_right: "Mouse Right Click"
+      mouse_middle: "Mouse Middle Click"
+      touchpad: "Touchpad Click (Dualsense)"
+      a: "A"
+      b: "B"
+      x: "X"
+      "y": "Y"
+      dpad_up: "D-Pad Up"
+      dpad_down: "D-Pad Down"
+      dpad_left: "D-Pad Left"
+      dpad_right: "D-Pad Right"
+      lb: "LB"
+      rb: "RB"
+      ls: "Left Stick Click"
+      rs: "Right Stick Click"
+      l4: "L4"
+      r4: "R4"
+      l5: "L5"
+      r5: "R5"
+      steam: "Steam Menu"
+      qam: "Quick Access"
+    default: default
+
+  left_down:
+    <<: *zone
+    title: Left Touchpad Bottom
+
+  left_left:
+    <<: *zone
+    title: Left Touchpad Left
+
+  left_right:
+    <<: *zone
+    title: Left Touchpad Right
+
+  right_up:
+    <<: *zone
+    title: Right Touchpad Top
+
+  right_down:
+    <<: *zone
+    title: Right Touchpad Bottom
+
+  right_left:
+    <<: *zone
+    title: Right Touchpad Left
+
+  right_right:
+    <<: *zone
+    title: Right Touchpad Right

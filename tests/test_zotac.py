@@ -15,6 +15,7 @@ from hhd.device.zotac.const import (
     RGB_MODES,
     gen_cmd,
 )
+from hhd.device.zotac.touchpads import ZONES
 from hhd.plugins import Config
 
 
@@ -196,6 +197,7 @@ class ZotacTest(unittest.TestCase):
         # After sleep, the gamepad can show up before the command interface
         conf = Config({"controller_mode": {}, "imu": True, "imu_hz": 100})
         conf["dial_left"] = conf["dial_right"] = "disabled"
+        conf["touchpads"] = {"mode": "mouse", **dict.fromkeys(ZONES, "default")}
         conf["imu_axis"], conf["nintendo_mode"], conf["swap_guide"] = {}, False, False
         should_exit = Event()
         should_exit.set()
@@ -213,14 +215,16 @@ class ZotacTest(unittest.TestCase):
                 conf, should_exit, Event(), CONFS["ZOTAC GAMING ZONE"], None
             )
 
-    def test_steam_input_dials_need_four_paddles(self):
-        for left, right, expected in (
-            ("brightness", "volume", "dual"),
-            ("brightness", "steam_input", "quad"),
-            ("steam_input", "disabled", "quad"),
+    def test_lower_paddles_need_four_paddles(self):
+        for left, right, zone, expected in (
+            ("brightness", "volume", "l4", "dual"),
+            ("brightness", "steam_input", "default", "quad"),
+            ("steam_input", "disabled", "default", "quad"),
+            ("brightness", "volume", "r5", "quad"),
         ):
             conf = Config({"controller_mode": {}, "imu": True})
             conf["dial_left"], conf["dial_right"] = left, right
+            conf["touchpads"] = {"mode": "mouse", **dict.fromkeys(ZONES, zone)}
             with patch.object(base, "get_outputs", side_effect=OSError) as outputs:
                 with self.assertRaises(OSError):
                     base.controller_loop(

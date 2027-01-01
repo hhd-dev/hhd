@@ -41,7 +41,10 @@ class ZotacControllerPlugin(HHDPlugin):
         self.prev = None
 
     def settings(self) -> HHDSettings:
-        base = {"controllers": {"zotac": load_relative_yaml("controllers.yml")}}
+        base = {
+            "controllers": {"zotac": load_relative_yaml("controllers.yml")},
+            "touchpads": {"zotac": load_relative_yaml("touchpads.yml")},
+        }
         base["controllers"]["zotac"]["children"]["controller_mode"].update(
             get_outputs_config(
                 can_disable=True,
@@ -55,6 +58,7 @@ class ZotacControllerPlugin(HHDPlugin):
 
     def update(self, conf: Config):
         new_conf = conf["controllers.zotac"]
+        new_conf["touchpads"] = conf["touchpads.zotac"].conf
         if new_conf == self.prev:
             return
         if self.prev is None:
