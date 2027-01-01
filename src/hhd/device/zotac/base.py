@@ -306,8 +306,9 @@ def controller_loop(
         required=True,
         hide=True,
     )
+    # The last interface to show up after sleep, so retry until it is there
     d_cmd = CommandHidraw(
-        vid=ZOTAC_VIDS, pid=[ZOTAC_PID], interface=CMD_INTERFACE, required=False
+        vid=ZOTAC_VIDS, pid=[ZOTAC_PID], interface=CMD_INTERFACE, required=True
     )
     d_volume_btn = UInputDevice(
         name="Handheld Daemon Volume Keyboard",
