@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from threading import Event
 from unittest.mock import patch
 
 from hhd.device.zotac import base
@@ -190,6 +191,27 @@ class ZotacTest(unittest.TestCase):
         # Other events pass through
         ev = {"type": "button", "code": "extra_r1", "value": True}
         self.assertEqual(base.DialPaddles().process([ev], 1), [ev])
+
+    def test_waits_for_the_command_interface(self):
+        # After sleep, the gamepad can show up before the command interface
+        conf = Config({"controller_mode": {}, "imu": True, "imu_hz": 100})
+        conf["dial_left"] = conf["dial_right"] = "disabled"
+        conf["imu_axis"], conf["nintendo_mode"], conf["swap_guide"] = {}, False, False
+        should_exit = Event()
+        should_exit.set()
+        params = {"uses_motion": False, "uses_touch": False}
+        with (
+            patch.object(base, "get_outputs", return_value=([], [], params)),
+            patch.object(base, "get_gyro_state"),
+            patch.object(base, "GenericGamepadEvdev"),
+            patch.object(base, "UInputDevice"),
+            patch.object(base, "HrtimerTrigger"),
+            patch("hhd.controller.physical.hidraw.enumerate_unique", return_value=[]),
+            self.assertRaises(RuntimeError),
+        ):
+            base.controller_loop(
+                conf, should_exit, Event(), CONFS["ZOTAC GAMING ZONE"], None
+            )
 
     def test_steam_input_dials_need_four_paddles(self):
         for left, right, expected in (
