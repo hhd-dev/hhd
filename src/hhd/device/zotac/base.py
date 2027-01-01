@@ -37,6 +37,7 @@ from .const import (
     ZOTAC_VIDS,
     gen_cmd,
 )
+from .touchpads import ZONE_BTN_MAPPINGS, Touchpads
 
 FIND_DELAY = 0.1
 ERROR_DELAY = 0.3
@@ -89,7 +90,11 @@ def rgb_cmds(ev: RgbLedEvent, last: int | None) -> list[tuple[bytes, float]]:
 
 
 class CommandHidraw(GenericGamepadHidraw):
-    """Sets the gamepad mode, maps the paddles, and controls the RGB."""
+    """Sets the gamepad mode, maps the buttons, and controls the RGB."""
+
+    def __init__(self, init_cmds: Sequence[bytes] = INIT_CMDS, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self.init_cmds = init_cmds
 
     def open(self) -> Sequence[int]:
         self.rgb: RgbLedEvent | None = None
@@ -100,7 +105,7 @@ class CommandHidraw(GenericGamepadHidraw):
 
         fds = super().open()
         if self.dev:
-            for cmd in INIT_CMDS:
+            for cmd in self.init_cmds:
                 self.dev.write(cmd)
                 # Replies echo the command, wait for it before the next one
                 if self.dev.read(timeout=200)[4:5] != cmd[5:6]:
@@ -184,12 +189,12 @@ class DialPaddles:
 
 
 def get_devices(conf: Config) -> Iterator[GenericGamepadEvdev | GenericGamepadHidraw]:
-    # Zotac/More/Home buttons and paddles
+    # Zotac/More/Home buttons, paddles, and click zones of the touchpads
     yield GenericGamepadEvdev(
         vid=ZOTAC_VIDS,
         pid=[ZOTAC_PID],
         capabilities={EC("EV_KEY"): [EC("KEY_F17")]},
-        btn_map=ZOTAC_BTN_MAPPINGS,
+        btn_map=ZOTAC_BTN_MAPPINGS | ZONE_BTN_MAPPINGS,
         required=True,
         grab=True,
     )
@@ -285,14 +290,18 @@ def controller_loop(
 ):
     # Steam only shows the lower paddles if the controller has four
     dials = (conf["dial_left"].to(str), conf["dial_right"].to(str))
+    touchpads = Touchpads(conf["touchpads"])
+    uses_quad = "steam_input" in dials or touchpads.uses_lower_paddles
     d_producers, d_outs, d_params = get_outputs(
         conf["controller_mode"],
         None,
         conf["imu"].to(bool),
         emit=emit,
         rgb_modes=RGB_MODES,
-        extra_buttons="quad" if "steam_input" in dials else dconf["extra_buttons"],
+        touchpad_enable=None if touchpads.mode == "mouse" else touchpads.mode,
+        extra_buttons="quad" if uses_quad else dconf["extra_buttons"],
     )
+    touchpads.emulated = touchpads.mode != "mouse" and d_params["uses_touch"]
 
     imu_hz = conf["imu_hz"].to(int)
     d_imu = CombinedImu(imu_hz, get_gyro_state(conf["imu_axis"], dconf["mapping"]))
@@ -306,8 +315,13 @@ def controller_loop(
         required=True,
         hide=True,
     )
+    # The last interface to show up after sleep, so retry until it is there
     d_cmd = CommandHidraw(
-        vid=ZOTAC_VIDS, pid=[ZOTAC_PID], interface=CMD_INTERFACE, required=False
+        init_cmds=INIT_CMDS + touchpads.get_cmds(),
+        vid=ZOTAC_VIDS,
+        pid=[ZOTAC_PID],
+        interface=CMD_INTERFACE,
+        required=True,
     )
     d_volume_btn = UInputDevice(
         name="Handheld Daemon Volume Keyboard",
@@ -347,7 +361,13 @@ def controller_loop(
         prepare(d_xinput)
         if d_params.get("uses_motion", True) and d_timer.open():
             prepare(d_imu)
-        for d in (d_volume_btn, d_cmd, *get_devices(conf), *d_producers):
+        for d in (
+            d_volume_btn,
+            d_cmd,
+            *get_devices(conf),
+            *touchpads.get_devices(),
+            *d_producers,
+        ):
             prepare(d)
 
         logger.info("Emulated controller launched, have fun!")
@@ -358,12 +378,13 @@ def controller_loop(
                 list(fd_to_dev), [], [], dial_paddles.timeout(start)
             )
             to_run = {id(fd_to_dev[fd]) for fd in r}
-            evs = []
+            evs, dial_evs = [], []
             for d in devs:
                 if id(d) in to_run:
-                    evs.extend(d.produce(r))
+                    out = dial_evs if isinstance(d, DialHidraw) else evs
+                    out.extend(d.produce(r))
 
-            evs = dial_paddles.process(evs, time.perf_counter())
+            evs.extend(dial_paddles.process(dial_evs, time.perf_counter()))
             evs = multiplexer.process(evs)
             if evs:
                 if DEBUG_MODE:
